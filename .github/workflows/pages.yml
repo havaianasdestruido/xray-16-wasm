@@ -1,0 +1,103 @@
+name: GitHub Pages
+
+on:
+  push:
+    branches:
+      - dev
+  pull_request:
+    branches:
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    name: Build WebAssembly
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y ninja-build
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: "6.0.13"
+          actions-cache-folder: emsdk-cache
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Configure CMake (Emscripten)
+        run: |
+          set -o pipefail
+          if ! emcmake cmake --preset web-release 2>&1 | tee configure.log; then
+            msg=$(tail -n 40 configure.log | tr '\n' ' ' | cut -c1-3500)
+            echo "::error title=CMake Configure Failed::${msg}"
+            exit 1
+          fi
+
+      - name: Build OpenXRay WebAssembly
+        run: |
+          set -o pipefail
+          if ! cmake --build --preset web-release --parallel 4 2>&1 | tee build.log; then
+            msg=$( (grep -E -i -C 2 "error:|failed|undefined|fatal" build.log || tail -n 60 build.log) | tail -n 60 | tr '\n' ' ' | cut -c1-3500 )
+            echo "::error title=CMake Build Failed::${msg}"
+            exit 1
+          fi
+
+      - name: Verify static site bundle
+        run: |
+          for sidecar in bin/wasm64/Release/xr_3da.*.js; do
+            if [ -e "$sidecar" ]; then
+              cp -f "$sidecar" misc/web/dist/
+            fi
+          done
+          test -f misc/web/dist/index.html
+          test -f misc/web/dist/coi-serviceworker.js
+          test -f misc/web/dist/main.js
+          test -f misc/web/dist/ingest-worker.js
+          test -f misc/web/dist/xr_3da.js
+          test -f misc/web/dist/xr_3da.wasm
+          test -f misc/web/dist/engine_data.json
+          ls -lh misc/web/dist
+
+      - name: Configure Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: misc/web/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

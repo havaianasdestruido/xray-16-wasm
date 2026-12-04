@@ -292,8 +292,11 @@ void CLevel::Load_GameSpecific_CFORM_SetMaterials(CDB::TRI* tris, u32 count, xr_
     CDB::TRI* E = tris + count;
     for (; I != E; ++I)
     {
-        auto it = std::find_if(translator.begin(), translator.end(), [=](const translation_struct& mat) { return mat.m_id == (u16)(*I).material; });
-        if (it != translator.end())
+        // gameMtls is an ordered map, so translator is already sorted by m_id
+        const u16 material_id = (u16)(*I).material;
+        const auto it = std::lower_bound(translator.cbegin(), translator.cend(), material_id,
+            [](const translation_struct& mat, u16 id) { return mat.m_id < id; });
+        if (it != translator.cend() && it->m_id == material_id)
         {
             (*I).material = (*it).m_index;
             (*I).suppress_shadows = (*it).m_suppress_shadows;

@@ -1,0 +1,110 @@
+name: GitHub Pages
+
+on:
+  push:
+    branches:
+      - dev
+  pull_request:
+    branches:
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    name: Build WebAssembly
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      EM_COMPILER_WRAPPER: ccache
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y ninja-build ccache
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: latest
+          actions-cache-folder: emsdk-cache
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Configure ccache
+        run: |
+          echo "CCACHE_DIR=$HOME/.ccache" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.ccache"
+
+      - name: Restore ccache
+        uses: actions/cache@v6
+        with:
+          path: ~/.ccache
+          key: ccache-wasm64-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'cmake/**', 'src/**/CMakeLists.txt', 'Externals/**/CMakeLists.txt') }}
+          restore-keys: |
+            ccache-wasm64-${{ runner.os }}-
+
+      - name: Configure CMake (Emscripten)
+        run: emcmake cmake --preset web-release
+
+      - name: Build OpenXRay WebAssembly
+        run: cmake --build --preset web-release --parallel 4
+
+      - name: Show ccache stats
+        run: ccache -s || true
+
+      - name: Verify static site bundle
+        run: |
+          for sidecar in bin/wasm64/Release/xr_3da.*.js; do
+            if [ -e "$sidecar" ]; then
+              cp -f "$sidecar" misc/web/dist/
+            fi
+          done
+          test -f misc/web/dist/index.html
+          test -f misc/web/dist/coi-serviceworker.js
+          test -f misc/web/dist/main.js
+          test -f misc/web/dist/ingest-worker.js
+          test -f misc/web/dist/xr_3da.js
+          test -f misc/web/dist/xr_3da.wasm
+          test -f misc/web/dist/engine_data.json
+          ls -lh misc/web/dist
+
+      - name: Configure Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: misc/web/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -3,7 +3,7 @@
 WIP Emscripten build with wasm64, pthreads, WebGL2, load game files in the Origin
 Private File System, sound through Emscripten's OpenAL. Chrome only for now.
 
-Call of Pripyat and Call of Chernobyl are playable, have not tested all the way through, expect crashes. 
+Call of Pripyat and Call of Chernobyl are playable, have not tested all the way through, expect crashes.
 
 ## Install Dependencies
 
@@ -33,6 +33,10 @@ node misc/web/serve.mjs misc/web/dist 8081
 
 Open http://localhost:8081 in Chrome only. Select your game folder and click launch.
 
+When deployed to static hosts such as GitHub Pages, `coi-serviceworker.js`
+automatically sets the required `COOP`/`COEP` cross-origin isolation headers so
+`SharedArrayBuffer` and Emscripten pthreads can run without custom server headers.
+
 You can skip the intro in CoP by using this commandline arg:
 
 ```
@@ -45,4 +49,3 @@ You can skip the intro in CoP by using this commandline arg:
 ./misc/web/tools/essl_check.sh          # rewrites every GL shader and runs glslangValidator
 python3 misc/web/tools/essl_report.py   # unique error sites, mapped back to the original files
 ```
-

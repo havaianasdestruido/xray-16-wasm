@@ -18,10 +18,16 @@ function print(line) {
 }
 
 print(`crossOriginIsolated=${crossOriginIsolated}`);
-if (location.protocol === 'file:')
+if (window.__coiPendingReload) {
+  $('ingest-status').textContent = 'enabling cross-origin isolation...';
+  print('Enabling cross-origin isolation via service worker, reloading...');
+} else if (location.protocol === 'file:') {
   print('WARNING: open this page over http://localhost, not file:// (the ingest worker and SharedArrayBuffer are blocked)');
-else if (!crossOriginIsolated)
-  print('WARNING: page is not cross-origin isolated; serve it with web/serve.mjs so COOP/COEP are set, or threads will fail');
+} else if (!crossOriginIsolated) {
+  print('WARNING: page is not cross-origin isolated; serve over HTTPS or with misc/web/serve.mjs so COOP/COEP are set, or threads will fail');
+}
+
+if (!window.__coiPendingReload) {
 
 const worker = new Worker('./ingest-worker.js', { type: 'module' });
 const requests = new Map();
@@ -151,3 +157,4 @@ window.saveFromOpfs = async (path, name) => {
   await fetch('/save/' + (name ?? file), { method: 'POST', body: blob });
   return `${file}: ${blob.size} bytes`;
 };
+}

@@ -93,7 +93,9 @@ async function removeRetired(game, retired) {
 
 async function syncEngineData(root) {
   const game = await gameDir(root);
-  const { files, retired } = await (await fetch('./engine_data.json')).json();
+  const manifestResp = await fetch('./engine_data.json');
+  if (!manifestResp.ok) throw new Error(`failed to fetch engine_data.json: HTTP ${manifestResp.status}`);
+  const { files, retired } = await manifestResp.json();
   await removeRetired(game, retired);
   for (const entry of files) {
     const parts = entry.path.split('/');
@@ -101,7 +103,10 @@ async function syncEngineData(root) {
     const dir = await ensureDir(game, parts);
     if (entry.path === 'fsgame.ltx' && (await existingSize(dir, name)) >= 0) continue;
     if ((await existingSize(dir, name)) === entry.size) continue;
-    await writeBlob(dir, name, await (await fetch('./engine/' + entry.path)).blob());
+    const encodedPath = entry.path.split('/').map(encodeURIComponent).join('/');
+    const fileResp = await fetch('./engine/' + encodedPath);
+    if (!fileResp.ok) throw new Error(`failed to fetch ${entry.path}: HTTP ${fileResp.status}`);
+    await writeBlob(dir, name, await fileResp.blob());
   }
   for (const sub of ['logs', 'savedgames', 'screenshots']) await ensureDir(game, ['_appdata_', sub]);
 }

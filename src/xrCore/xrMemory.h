@@ -2,7 +2,10 @@
 
 #include "xr_types.h"
 
+#include <cstring>
 #include <new>
+#include <type_traits>
+#include <utility>
 
 class XRCORE_API xrMemory
 {

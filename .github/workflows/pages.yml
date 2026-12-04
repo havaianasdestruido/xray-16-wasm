@@ -34,7 +34,7 @@ jobs:
       - name: Setup Emscripten
         uses: mymindstorm/setup-emsdk@v16
         with:
-          version: latest
+          version: "6.0.13"
           actions-cache-folder: emsdk-cache
 
       - name: Setup Node.js
